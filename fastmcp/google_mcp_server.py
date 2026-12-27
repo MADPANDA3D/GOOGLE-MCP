@@ -100,6 +100,10 @@ MCP_PROVIDER_RESPONSE_MAX_BYTES = max(
     int(os.getenv("MCP_PROVIDER_RESPONSE_MAX_BYTES", "4194304")),
     4096,
 )
+MCP_GMAIL_ATTACHMENT_TRANSFER_MAX_BYTES = max(
+    int(os.getenv("MCP_GMAIL_ATTACHMENT_TRANSFER_MAX_BYTES", "26214400")),
+    4096,
+)
 MCP_TOOL_OUTPUT_MAX_BYTES = max(int(os.getenv("MCP_TOOL_OUTPUT_MAX_BYTES", "1048576")), 4096)
 MCP_PROVIDER_ERROR_MAX_CHARS = max(int(os.getenv("MCP_PROVIDER_ERROR_MAX_CHARS", "1024")), 128)
 MCP_ALLOWED_HOSTS = tuple(
@@ -184,7 +188,7 @@ MCP_BYOK_CLIENT_CACHE_TTL_SECONDS = max(
     float(os.getenv("MCP_BYOK_CLIENT_CACHE_TTL_SECONDS", "0")),
     0.0,
 )
-EXPECTED_TOOL_COUNT = 153
+EXPECTED_TOOL_COUNT = 154
 
 SERVER_START_TIME = time.time()
 SERVER_START_MONO = time.monotonic()
@@ -725,17 +729,25 @@ def _bounded_provider_payload(
     provider: str,
     *,
     max_bytes: int | None = None,
+    absolute_max_bytes: int | None = None,
 ) -> dict[str, Any]:
     """Read and decode a direct provider response without unbounded buffering."""
+    if max_bytes is not None and absolute_max_bytes is not None:
+        raise ValueError("Only one provider response limit may be supplied.")
     response_limit = MCP_PROVIDER_RESPONSE_MAX_BYTES
-    if max_bytes is not None:
+    requested_response_limit = absolute_max_bytes if absolute_max_bytes is not None else max_bytes
+    if requested_response_limit is not None:
         try:
-            requested_limit = int(max_bytes)
+            requested_limit = int(requested_response_limit)
         except (TypeError, ValueError) as exc:
             raise ValueError("Provider response limit must be a positive integer.") from exc
         if requested_limit <= 0:
             raise ValueError("Provider response limit must be a positive integer.")
-        response_limit = min(response_limit, requested_limit)
+        response_limit = (
+            requested_limit
+            if absolute_max_bytes is not None
+            else min(response_limit, requested_limit)
+        )
     status = int(getattr(response, "status_code", 0) or 0)
     headers = getattr(response, "headers", {}) or {}
     content_length = _header_value(headers, "content-length")
@@ -2501,6 +2513,8 @@ COMMON_PARAMETER_DESCRIPTIONS = {
         "Maximum decoded attachment bytes to return in this page. Portal mode caps pages at "
         "19456 bytes so the complete MCP envelope remains inside the broker result boundary."
     ),
+    "drive_file_name": "File name to create in Google Drive for a Gmail attachment transfer.",
+    "drive_parent_id": "Optional private Google Drive folder ID for the transferred attachment.",
     "return_mode": "Return mode for Drive downloads.",
     "max_bytes": "Maximum bytes to return when including file content.",
     "max_body_chars": (
@@ -5549,7 +5563,16 @@ async def gmail_get_attachment(
         if content_offset > size:
             raise ValueError("offset cannot exceed the attachment size.")
         if size > effective_max_bytes:
-            payload.update({"too_large": True, "max_bytes": effective_max_bytes})
+            payload.update(
+                {
+                    "too_large": True,
+                    "max_bytes": effective_max_bytes,
+                    "recommended_tool": "gmail_save_attachment_to_drive",
+                    "recommended_action": (
+                        "Transfer the attachment directly to Drive without returning its bytes."
+                    ),
+                }
+            )
             return payload, {"cached_session": cached, "provider_calls": 1}
 
         encoded_limit = ((effective_max_bytes + 2) // 3) * 4
@@ -5642,6 +5665,184 @@ async def gmail_get_attachment(
         return payload, {"cached_session": cached, "provider_calls": 2}
 
     return await run_tool("gmail", "get_attachment", _get_attachment, allow_retry=True)
+
+
+@mcp.tool()
+async def gmail_save_attachment_to_drive(
+    message_id: str,
+    attachment_id: str,
+    drive_file_name: str,
+    mime_type: str = "application/octet-stream",
+    drive_parent_id: str = "",
+    max_bytes: int = MCP_GMAIL_ATTACHMENT_TRANSFER_MAX_BYTES,
+    allow_any_parent: bool = False,
+) -> str:
+    """Transfer a bounded Gmail attachment directly into Google Drive."""
+
+    def _save_attachment():
+        if not message_id:
+            raise ValueError("message_id cannot be empty")
+        if not attachment_id:
+            raise ValueError("attachment_id cannot be empty")
+        if not drive_file_name or not drive_file_name.strip():
+            raise ValueError("drive_file_name cannot be empty")
+        try:
+            requested_limit = int(max_bytes)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("max_bytes must be a positive integer.") from exc
+        if requested_limit <= 0:
+            raise ValueError("max_bytes must be a positive integer.")
+        effective_limit = min(requested_limit, MCP_GMAIL_ATTACHMENT_TRANSFER_MAX_BYTES)
+        effective_parent_id = _enforce_drive_allowlist(drive_parent_id, allow_any_parent)
+
+        session, cached_session = client.get_session()
+        message_path = urllib.parse.quote(message_id, safe="")
+        attachment_path = urllib.parse.quote(attachment_id, safe="")
+        url = (
+            "https://gmail.googleapis.com/gmail/v1/users/me/messages/"
+            f"{message_path}/attachments/{attachment_path}"
+        )
+        metadata_response = session.request(
+            "GET",
+            url,
+            params={"fields": "size"},
+            stream=True,
+            allow_redirects=False,
+        )
+        metadata_payload = _bounded_provider_payload(
+            metadata_response,
+            "Gmail attachment metadata",
+            max_bytes=4096,
+        )
+        if not metadata_response.ok:
+            raise _provider_error(
+                "Gmail",
+                metadata_payload,
+                status=metadata_response.status_code,
+                retry_after=_retry_after_seconds(dict(metadata_response.headers or {})),
+            )
+        metadata = metadata_payload.get("json")
+        if not isinstance(metadata, dict):
+            raise GoogleProviderError(
+                "Gmail returned invalid attachment metadata.",
+                error_type="invalid_provider_response",
+                status=metadata_response.status_code,
+                action="Retry the attachment transfer.",
+            )
+        try:
+            size = int(metadata.get("size") or 0)
+        except (TypeError, ValueError) as exc:
+            raise GoogleProviderError(
+                "Gmail returned an invalid attachment size.",
+                error_type="invalid_provider_response",
+                status=metadata_response.status_code,
+                action="Retry the attachment transfer.",
+            ) from exc
+        if size < 0:
+            raise GoogleProviderError(
+                "Gmail returned an invalid attachment size.",
+                error_type="invalid_provider_response",
+                status=metadata_response.status_code,
+                action="Retry the attachment transfer.",
+            )
+        if size > effective_limit:
+            raise GoogleProviderError(
+                "Gmail attachment exceeds the configured Drive transfer limit.",
+                error_type="bounded_response",
+                status=metadata_response.status_code,
+                details={"size": size, "max_bytes": effective_limit},
+                action="Increase max_bytes within the operator-controlled transfer limit.",
+            )
+
+        encoded_limit = ((effective_limit + 2) // 3) * 4
+        content_response = session.request(
+            "GET",
+            url,
+            params={"fields": "data,size"},
+            stream=True,
+            allow_redirects=False,
+        )
+        content_payload = _bounded_provider_payload(
+            content_response,
+            "Gmail attachment transfer",
+            absolute_max_bytes=encoded_limit + 4096,
+        )
+        if not content_response.ok:
+            raise _provider_error(
+                "Gmail",
+                content_payload,
+                status=content_response.status_code,
+                retry_after=_retry_after_seconds(dict(content_response.headers or {})),
+            )
+        content = content_payload.get("json")
+        if not isinstance(content, dict):
+            raise GoogleProviderError(
+                "Gmail returned invalid attachment content.",
+                error_type="invalid_provider_response",
+                status=content_response.status_code,
+                action="Retry the attachment transfer.",
+            )
+        encoded_data = str(content.get("data") or "")
+        try:
+            padded_data = encoded_data + "=" * (-len(encoded_data) % 4)
+            attachment_data = base64.b64decode(
+                padded_data.encode("ascii"),
+                altchars=b"-_",
+                validate=True,
+            )
+        except (UnicodeEncodeError, ValueError) as exc:
+            raise GoogleProviderError(
+                "Gmail returned invalid base64url attachment content.",
+                error_type="invalid_provider_response",
+                status=content_response.status_code,
+                action="Retry the attachment transfer.",
+            ) from exc
+        if len(attachment_data) != size:
+            raise GoogleProviderError(
+                "Gmail returned incomplete attachment content.",
+                error_type="invalid_provider_response",
+                status=content_response.status_code,
+                action="Retry the attachment transfer.",
+            )
+
+        drive_service, cached_drive_service = client.get_service("drive", "v3")
+        drive_body: dict[str, Any] = {"name": drive_file_name.strip()}
+        if effective_parent_id:
+            drive_body["parents"] = [effective_parent_id]
+        media = MediaInMemoryUpload(
+            attachment_data,
+            mimetype=mime_type or "application/octet-stream",
+            chunksize=DRIVE_RESUMABLE_CHUNK_MULTIPLE,
+            resumable=True,
+        )
+        drive_file = (
+            drive_service.files()
+            .create(body=drive_body, media_body=media, fields=DEFAULT_DRIVE_UPLOAD_FIELDS)
+            .execute()
+        )
+        return (
+            {
+                "file": drive_file,
+                "source": {
+                    "message_id": message_id,
+                    "attachment_id": attachment_id,
+                    "size": size,
+                },
+                "permissions_created": False,
+            },
+            {
+                "cached_session": cached_session,
+                "cached_drive_service": cached_drive_service,
+                "provider_calls": 3,
+            },
+        )
+
+    return await run_tool(
+        "gmail",
+        "save_attachment_to_drive",
+        _save_attachment,
+        allow_retry=False,
+    )
 
 
 @mcp.tool()
@@ -7989,6 +8190,7 @@ EXPANDED_READ_TOOLS = {
 EXPANDED_WRITE_TOOLS = {
     "drive_copy_file",
     "drive_create_comment",
+    "gmail_save_attachment_to_drive",
     "gmail_update_label",
     "gmail_modify_thread_labels",
     "calendar_update_calendar_list_entry",
@@ -8027,6 +8229,7 @@ EXPANDED_DESTRUCTIVE_TOOLS = {
 }
 
 EXPANDED_TOOL_DESCRIPTIONS = {
+    "gmail_save_attachment_to_drive": "Use this write tool to transfer a bounded Gmail attachment directly into Google Drive without returning attachment bytes through the Portal result envelope. It creates no sharing permissions.",
     "gmail_mailbox_overview": "Use this read-only Gmail workflow tool to get compact counts for unread/inbox cleanup planning without fetching message bodies.",
     "gmail_sender_clusters": "Use this read-only Gmail workflow tool to group large unread/search result sets by sender, domain, and List-ID with capped samples.",
     "gmail_cleanup_plan": "Use this read-only Gmail workflow tool to propose cleanup batches that must be approved before mutation.",
@@ -8129,6 +8332,12 @@ def _extend_expanded_google_surface_metadata() -> None:
                     "gmail_batch_modify_messages",
                     "gmail_batch_delete_messages",
                 ],
+            },
+            {
+                "category": "Gmail and Drive attachment transfer",
+                "read": [],
+                "write": ["gmail_save_attachment_to_drive"],
+                "destructive": [],
             },
             {
                 "category": "Workspace depth tools",
@@ -8234,7 +8443,11 @@ def _extend_expanded_google_surface_metadata() -> None:
                     "messages.attachments.get",
                 ],
                 "missing": ["messages.import", "messages.insert", "users.watch", "users.stop"],
-                "tool_refs": sorted(EXPANDED_READ_TOOLS | EXPANDED_DESTRUCTIVE_TOOLS),
+                "tool_refs": sorted(
+                    EXPANDED_READ_TOOLS
+                    | EXPANDED_DESTRUCTIVE_TOOLS
+                    | {"gmail_save_attachment_to_drive"}
+                ),
             },
             {
                 "api": "youtube",

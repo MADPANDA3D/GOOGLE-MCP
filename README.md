@@ -3,7 +3,7 @@
 <pre>
 +------------------------------------------------------------------------+
 |       .--.   .--.        MADPANDA3D // GOOGLE MCP                      |
-|      /    \_/    \       153 TOOLS // DUAL MODE // REQUEST BYOK        |
+|      /    \_/    \       154 TOOLS // DUAL MODE // REQUEST BYOK        |
 |     |   /\   /\   |      FASTMCP // PYTHON 3.12/3.13 // SELF-HOSTED    |
 |     |  (o)   (o)  |      FAIL-CLOSED // PROVIDER-FREE VERIFIED         |
 |      \     ^     /                                                     |
@@ -15,7 +15,7 @@ business intelligence, web presence, Maps, Merchant, and AdSense workflows.</p>
 <p>
 <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-ff2d55.svg"></a>
 <img alt="Python 3.12 and 3.13" src="https://img.shields.io/badge/python-3.12%20%7C%203.13-3776ab?logo=python&amp;logoColor=white">
-<img alt="MCP tools: 153" src="https://img.shields.io/badge/MCP%20tools-153-111827">
+<img alt="MCP tools: 154" src="https://img.shields.io/badge/MCP%20tools-154-111827">
 <img alt="Access modes: 2" src="https://img.shields.io/badge/access%20modes-2-22c55e">
 <img alt="Credentials: request-scoped BYOK" src="https://img.shields.io/badge/credentials-request--scoped%20BYOK-f59e0b">
 </p>
@@ -23,24 +23,24 @@ business intelligence, web presence, Maps, Merchant, and AdSense workflows.</p>
 
 ## The contract
 
-MADPANDA3D Google MCP exposes exactly **153 native MCP tools**:
+MADPANDA3D Google MCP exposes exactly **154 native MCP tools**:
 
 - **Five standard local navigation tools** explain configuration, discover the
   right capability, filter endpoint coverage, and return exact descriptors
   without contacting Google.
-- **148 remaining entries** cover 142 provider tools across 13 Google
+- **149 remaining entries** cover 143 provider tools across 13 Google
   families—including the hidden Gmail signature preflight—plus four
   compatibility navigation entries, one configuration diagnostic, and one
   hidden advanced-read tool.
-- ToolManifest catalog `google-2026.11.24.1` classifies the complete surface
-  as **146 agent-ready**, **five legacy**, and **two hidden**.
-- Manifest risk classes contain **85 read**, **18 write**, and **50
+- ToolManifest catalog `google-2026.12.27.1` classifies the complete surface
+  as **147 agent-ready**, **five legacy**, and **two hidden**.
+- Manifest risk classes contain **85 read**, **19 write**, and **50
   destructive or billable** tools. Every descriptor includes input/output
   schemas plus `readOnlyHint`, `destructiveHint`, `openWorldHint`, and
   `idempotentHint` where true. The last class contains 44 state-destructive
   tools plus five confirmed Maps reads that can consume billable quota.
 
-The server is stateless HTTP at `/mcp`, reports the same 153-tool contract at
+The server is stateless HTTP at `/mcp`, reports the same 154-tool contract at
 `/health`, and returns normalized `ok/data/error/meta` envelopes. It does
 not turn a deployment into a public or unauthenticated Google endpoint.
 
@@ -150,7 +150,7 @@ Expected safe health fields include:
 {
   "status": "healthy",
   "service": "google-mcp",
-  "tool_count": 153,
+  "tool_count": 154,
   "configuration": {
     "mode": "standalone",
     "provider_credentials_mode": "per_request_byok",
@@ -198,7 +198,7 @@ ToolManifest category function.
 | Google Docs | 5 | create, read, insert, replace, batch update |
 | Google Sheets | 11 | metadata, values, append, clear, batch update, data filters |
 | Google Slides | 6 | create, read, replace, batch update, pages, thumbnails |
-| Gmail | 40 | messages, threads, signature-safe sends/drafts, one-click unsubscribe preview/execution, labels, attachments, history, cleanup planning |
+| Gmail | 41 | messages, threads, signature-safe sends/drafts, one-click unsubscribe preview/execution, labels, attachments, direct-to-Drive transfer, history, cleanup planning |
 | Google Calendar | 29 | calendars, events, free/busy, settings, instances, ACLs |
 | YouTube Data | 6 | search, channels, videos, playlists, playlist items, comment threads |
 | Google Analytics Data | 4 | metadata, standard, batch, and realtime reports |
@@ -210,7 +210,7 @@ ToolManifest category function.
 | Local navigation | 9 | five standard tools plus four compatibility entries |
 | Configuration diagnostic | 1 | `mcp_health_check` |
 | Advanced raw request | 1 | hidden `google_raw_request` |
-| **Total** | **153** | |
+| **Total** | **154** | |
 
 Use `find_tools` for a task-ranked shortlist, then `get_tool_usage` for the
 complete descriptor. Use
@@ -274,6 +274,7 @@ Start from [`.env.example`](.env.example).
 | `MCP_MAX_DOWNLOAD_BYTES` | Optional | Bounds returned download content |
 | `MCP_REQUEST_BODY_MAX_BYTES` | Yes | Bounds inbound HTTP request bodies |
 | `MCP_PROVIDER_RESPONSE_MAX_BYTES` | Yes | Bounds directly streamed provider HTTP bodies before decoding |
+| `MCP_GMAIL_ATTACHMENT_TRANSFER_MAX_BYTES` | Optional | Bounds decoded Gmail attachments transferred server-side into Drive |
 | `MCP_TOOL_OUTPUT_MAX_BYTES` | Yes | Bounds serialized MCP tool output |
 | `MCP_MAX_BATCH_ITEMS` | Yes | Caps list-shaped input accepted by one tool call; public default `1000` |
 | `MCP_MAX_PROVIDER_CALLS_PER_TOOL` | Yes | Caps estimated provider fan-out from one tool call; public default `128` |

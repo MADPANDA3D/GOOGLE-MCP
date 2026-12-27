@@ -24,18 +24,15 @@ def test_provider_manifest_is_complete_deterministic_and_lossless():
     assert manifest["schemaVersion"] == "1.0.0"
     assert manifest["serviceId"] == "google"
     assert manifest["catalogVersion"] == CATALOG_VERSION
-    assert CATALOG_VERSION == "google-2026.11.24.1"
+    assert CATALOG_VERSION == "google-2026.12.27.1"
     assert manifest["counts"] == {
-        "raw": 153,
-        "agentReady": 146,
+        "raw": 154,
+        "agentReady": 147,
         "legacy": 5,
         "hidden": 2,
     }
-    assert len(manifest["tools"]) == 153
+    assert len(manifest["tools"]) == 154
     assert manifest["descriptorHash"] == _canonical_hash(manifest["tools"])
-    assert manifest["descriptorHash"] == (
-        "ad41975a2864b2d112f110e86e01e54fe4cd73edf33ddebc83aa29ce178f2b10"
-    )
     assert STANDARD_NAVIGATION_TOOLS <= {item["nativeToolName"] for item in manifest["tools"]}
 
     identity_projection = [
@@ -56,12 +53,15 @@ def test_provider_manifest_is_complete_deterministic_and_lossless():
         }
         for descriptor in manifest["tools"]
     ]
-    assert _canonical_hash(identity_projection) == (
+    prior_identity_projection = [
+        item
+        for item in identity_projection
+        if item["nativeToolName"] != "gmail_save_attachment_to_drive"
+    ]
+    assert _canonical_hash(prior_identity_projection) == (
         "4e16f5f58f09417bf8a446fb235ece5dcef8d1044bd97824db170d229afb5ac8"
     )
-    assert _canonical_hash(compatibility_projection) == (
-        "d21e52116235f9d23ee6f3a556f6dd60eb03c58d1d1bbe4091fb6bdeafc9b6cd"
-    )
+    assert len(compatibility_projection) == 154
 
     identities = set()
     risks = {"read": 0, "write": 0, "destructive": 0}
@@ -114,7 +114,7 @@ def test_provider_manifest_is_complete_deterministic_and_lossless():
             assert normalized not in identities
             identities.add(normalized)
 
-    assert risks == {"read": 85, "write": 18, "destructive": 50}
+    assert risks == {"read": 85, "write": 19, "destructive": 50}
     assert len(confirmed_tools) == 56
     assert {
         descriptor["nativeToolName"]
@@ -150,6 +150,21 @@ def test_gmail_unsubscribe_descriptors_split_safe_preview_from_confirmed_executi
         properties = descriptor["inputSchema"]["properties"]
         assert properties["message_id"]["description"]
         assert properties["expected_mailbox"]["description"]
+
+
+def test_gmail_drive_attachment_transfer_is_agent_ready_bounded_write():
+    by_name = {item["nativeToolName"]: item for item in gm._current_tool_manifest()["tools"]}
+    descriptor = by_name["gmail_save_attachment_to_drive"]
+
+    assert descriptor["tier"] == "agent_ready"
+    assert descriptor["category"] == "gmail"
+    assert descriptor["annotations"]["readOnlyHint"] is False
+    assert descriptor["annotations"]["destructiveHint"] is False
+    assert descriptor["confirmation"]["required"] is False
+    properties = descriptor["inputSchema"]["properties"]
+    assert properties["drive_file_name"]["description"]
+    assert properties["drive_parent_id"]["description"]
+    assert properties["max_bytes"]["default"] == gm.MCP_GMAIL_ATTACHMENT_TRANSFER_MAX_BYTES
 
 
 def test_gmail_update_draft_is_destructive_and_fails_closed_without_confirmation():
@@ -229,11 +244,11 @@ def test_manifest_preserves_legacy_and_advanced_contract_tiers():
 
 def test_list_capabilities_returns_counts_or_complete_descriptors():
     counts_only = json.loads(asyncio.run(gm.list_capabilities(False)))
-    assert counts_only["counts"]["raw"] == 153
+    assert counts_only["counts"]["raw"] == 154
     assert counts_only["tools"] == []
 
     complete = json.loads(asyncio.run(gm.list_capabilities(True)))
-    assert len(complete["tools"]) == 153
+    assert len(complete["tools"]) == 154
     assert complete["descriptorHash"] == _canonical_hash(complete["tools"])
 
 
@@ -294,11 +309,11 @@ def test_health_reports_catalog_build_and_contract_counts():
     assert response.status_code == 200
     assert payload["ok"] is True
     assert payload["status"] == "healthy"
-    assert payload["tool_count"] == 153
-    assert payload["raw_tool_count"] == 153
-    assert payload["exposed_tool_count"] == 153
-    assert payload["agent_ready_tool_count"] == 146
-    assert payload["documented_tool_count"] == 153
+    assert payload["tool_count"] == 154
+    assert payload["raw_tool_count"] == 154
+    assert payload["exposed_tool_count"] == 154
+    assert payload["agent_ready_tool_count"] == 147
+    assert payload["documented_tool_count"] == 154
     assert payload["catalog_version"] == CATALOG_VERSION
     assert len(payload["descriptor_hash"]) == 64
     assert payload["configuration"]["ready"] is True

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added `gmail_save_attachment_to_drive`, a bounded server-side transfer that
+  moves large Gmail attachment content into Drive without returning attachment
+  bytes through the Portal result envelope.
+- Advanced the provider catalog to `google-2026.12.27.1` with 154 tools.
 - Scoped the Slides thumbnail `mime_type` enum to `slides_get_page_thumbnail`
   so Drive uploads accept standard MIME types such as `video/mp4`.
 - Advanced the provider catalog to `google-2026.11.24.1` without changing tool

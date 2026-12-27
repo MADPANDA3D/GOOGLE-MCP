@@ -6,8 +6,8 @@
 |---|---|
 | Schema version | `1.0.0` |
 | Service ID | `google` |
-| Catalog version | `google-2026.11.24.1` |
-| Native tools | 153 |
+| Catalog version | `google-2026.12.27.1` |
+| Native tools | 154 |
 | Descriptor hash | Runtime-generated from the ordered descriptors |
 
 `list_capabilities(include_descriptors=true)` is the provider-owned source of
@@ -18,10 +18,10 @@ catalog plus a deterministic SHA-256 descriptor hash.
 
 | Tier | Count | Discovery behavior |
 |---|---:|---|
-| `agent_ready` | 146 | Returned by default task discovery |
+| `agent_ready` | 147 | Returned by default task discovery |
 | `legacy` | 5 | Returned only when advanced discovery includes legacy tools |
 | `hidden` | 2 | Excluded from task discovery |
-| **Total** | **153** | |
+| **Total** | **154** | |
 
 The five legacy entries are:
 
@@ -65,9 +65,9 @@ confirmation and routing:
 | Manifest risk | Count | Meaning |
 |---|---:|---|
 | Read | 85 | No intended provider mutation; may still access sensitive data or consume quota |
-| Write | 18 | Creates or updates provider state without a destructive/billable routing classification |
+| Write | 19 | Creates or updates provider state without a destructive/billable routing classification |
 | Destructive/billable | 50 | 45 state-destructive sends, overwrites, moves, shares, removes, deletes, external unsubscribe requests, or batch mutations plus five confirmed Maps reads |
-| **Total** | **153** | |
+| **Total** | **154** | |
 
 Annotations add behavioral detail. All five Maps tools set both
 `readOnlyHint=true` and `destructiveHint=true`; the manifest places them in the
