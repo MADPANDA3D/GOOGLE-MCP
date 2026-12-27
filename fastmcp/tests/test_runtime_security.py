@@ -592,6 +592,48 @@ class _AttachmentClient:
         return False
 
 
+class _DriveUploadRequest:
+    def __init__(self, result):
+        self.result = result
+
+    def execute(self):
+        return self.result
+
+
+class _DriveFiles:
+    def __init__(self):
+        self.create_calls = []
+
+    def create(self, **kwargs):
+        self.create_calls.append(kwargs)
+        return _DriveUploadRequest(
+            {
+                "id": "drive-file-1",
+                "name": kwargs["body"]["name"],
+                "mimeType": kwargs["media_body"].mimetype(),
+                "parents": kwargs["body"].get("parents", []),
+            }
+        )
+
+
+class _DriveService:
+    def __init__(self):
+        self.files_resource = _DriveFiles()
+
+    def files(self):
+        return self.files_resource
+
+
+class _AttachmentTransferClient(_AttachmentClient):
+    def __init__(self, session, drive_service):
+        super().__init__(session)
+        self.drive_service = drive_service
+
+    def get_service(self, api, version):
+        assert (api, version) == ("drive", "v3")
+        return self.drive_service, False
+
+
 def test_gmail_attachment_metadata_only_never_fetches_content(monkeypatch):
     metadata = _StreamingJsonResponse({"size": 7})
     session = _AttachmentSession(metadata)
@@ -640,6 +682,7 @@ def test_gmail_attachment_declared_size_prevents_content_fetch(monkeypatch):
     assert result["ok"] is True
     assert result["data"]["too_large"] is True
     assert result["data"]["max_bytes"] == 4096
+    assert result["data"]["recommended_tool"] == "gmail_save_attachment_to_drive"
     assert result["meta"]["provider_calls"] == 1
     assert len(session.calls) == 1
     assert metadata.closed is True
@@ -711,6 +754,95 @@ def test_gmail_attachment_content_paginates_by_decoded_byte_offset(monkeypatch):
     assert result["data"]["next_offset"] == 5
     assert result["data"]["complete"] is False
     assert result["meta"]["provider_calls"] == 2
+
+
+def test_gmail_attachment_transfers_reported_large_file_directly_to_drive(monkeypatch):
+    attachment = b"p" * 10_089_554
+    encoded = base64.urlsafe_b64encode(attachment).decode("ascii").rstrip("=")
+    metadata = _StreamingJsonResponse({"size": len(attachment)})
+    content = _StreamingJsonResponse({"size": len(attachment), "data": encoded})
+    session = _AttachmentSession(metadata, content)
+    drive_service = _DriveService()
+    monkeypatch.setattr(
+        gm,
+        "client",
+        _AttachmentTransferClient(session, drive_service),
+    )
+
+    result = json.loads(
+        asyncio.run(
+            gm.gmail_save_attachment_to_drive(
+                message_id="message",
+                attachment_id="attachment",
+                drive_file_name="presentation.pptx",
+                mime_type=(
+                    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                ),
+                drive_parent_id="private-folder",
+                max_bytes=20_000_000,
+                allow_any_parent=True,
+            )
+        )
+    )
+
+    assert result["ok"] is True
+    assert result["data"] == {
+        "file": {
+            "id": "drive-file-1",
+            "name": "presentation.pptx",
+            "mimeType": (
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+            ),
+            "parents": ["private-folder"],
+        },
+        "source": {
+            "message_id": "message",
+            "attachment_id": "attachment",
+            "size": 10_089_554,
+        },
+        "permissions_created": False,
+    }
+    assert result["meta"]["provider_calls"] == 3
+    assert len(session.calls) == 2
+    create_call = drive_service.files_resource.create_calls[0]
+    assert create_call["body"] == {
+        "name": "presentation.pptx",
+        "parents": ["private-folder"],
+    }
+    assert create_call["media_body"].resumable() is True
+    assert create_call["media_body"].size() == len(attachment)
+    assert create_call["media_body"].getbytes(0, len(attachment)) == attachment
+    assert metadata.closed is True
+    assert content.closed is True
+
+
+def test_gmail_attachment_drive_transfer_rejects_oversize_before_content_fetch(monkeypatch):
+    metadata = _StreamingJsonResponse({"size": 10_089_554})
+    session = _AttachmentSession(metadata)
+    drive_service = _DriveService()
+    monkeypatch.setattr(
+        gm,
+        "client",
+        _AttachmentTransferClient(session, drive_service),
+    )
+
+    result = json.loads(
+        asyncio.run(
+            gm.gmail_save_attachment_to_drive(
+                message_id="message",
+                attachment_id="attachment",
+                drive_file_name="presentation.pptx",
+                max_bytes=5_000_000,
+            )
+        )
+    )
+
+    assert result["ok"] is False
+    assert result["error"]["type"] == "bounded_response"
+    assert "Drive transfer limit" in result["error"]["message"]
+    assert len(session.calls) == 1
+    assert drive_service.files_resource.create_calls == []
+    assert metadata.closed is True
 
 
 def test_gmail_attachment_portal_mode_caps_pages_below_broker_budget(monkeypatch):

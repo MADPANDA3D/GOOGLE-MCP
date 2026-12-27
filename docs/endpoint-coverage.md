@@ -1,8 +1,8 @@
 # Google MCP Endpoint Coverage
 
-- Reviewed: 2026-11-24
-- Catalog: `google-2026.11.24.1`
-- Native MCP tools: **153**
+- Reviewed: 2026-12-27
+- Catalog: `google-2026.12.27.1`
+- Native MCP tools: **154**
 
 This ledger describes the curated public wrappers in v1.0.0. It does not claim
 complete parity with every Google API endpoint. Google changes its APIs
@@ -31,7 +31,7 @@ hosts. It does not automatically retry.
 | Google Docs | 5 | partial | Create/get documents, insert/replace text, bounded batch update | Exhaustive parity with every batch request type |
 | Google Sheets | 11 | partial | Spreadsheet create/get/batch update; values get, append, update, clear, batch and data-filter operations | Developer metadata and sheet `copyTo` |
 | Google Slides | 6 | partial | Create/get presentations, replace text, batch update, page reads and thumbnails | Exhaustive parity with every batch request type |
-| Gmail | 40 | partial | Messages, threads, signature-safe sends/drafts, fingerprint-only send preflight, safe one-click unsubscribe preview/execution, labels, attachments, history, bulk planning and bounded mutations | Watch/Pub/Sub, general settings mutation, CSE, forwarding, delegates, filters |
+| Gmail | 41 | partial | Messages, threads, signature-safe sends/drafts, fingerprint-only send preflight, safe one-click unsubscribe preview/execution, labels, bounded attachment reads and direct-to-Drive transfer, history, bulk planning and bounded mutations | Watch/Pub/Sub, general settings mutation, CSE, forwarding, delegates, filters |
 | Google Calendar | 29 | partial | Calendars, calendar list, events, instances, import/move, free/busy, settings, colors, ACLs | Watch/channel lifecycle and complete recurrence/notification parity |
 | YouTube Data | 6 | partial, read-only | Search, channels, videos, playlists, playlist items, comment threads | Uploads, channel mutation, captions, subscriptions, moderation |
 | Google Analytics Data | 4 | partial, read-only | Metadata, standard reports, batch reports, realtime reports | Pivot reports, compatibility checks, audience exports |
@@ -40,11 +40,11 @@ hosts. It does not automatically retry.
 | Google Maps Platform | 5 | partial, read-only | Geocoding, reverse geocoding, Places search/details, routes | The wider Maps Platform surface; all calls remain quota/billing sensitive |
 | Merchant Center | 2 | partial, read-only | Product list and get | Product/account mutations and broader Merchant API resources |
 | AdSense | 2 | partial, read-only | Account list and report generation | Payments, alerts, ad clients, sites, units, and other management resources |
-| **Provider subtotal** | **140** | | | |
+| **Provider subtotal** | **143** | | | |
 
 The remaining 11 native tools are nine local navigation/compatibility tools,
 one configuration diagnostic, and the hidden advanced-read tool. Together the
-surface totals 153.
+surface totals 154.
 
 ## Provider notes
 
@@ -59,7 +59,9 @@ surface totals 153.
 - **Gmail:** sending, permanent deletion, bulk mutation, and cleanup execution
   are intentionally gated. Send and draft flows enforce the selected
   configured send-as signature exactly once; the hidden preflight returns
-  only alias and SHA-256 fingerprints. Cleanup-oriented tools default to
+  only alias and SHA-256 fingerprints. Large attachments can be transferred
+  directly into Drive under an operator-controlled decoded-byte limit without
+  crossing the Portal output envelope. Cleanup-oriented tools default to
   planning or dry runs where supported. General mailbox settings mutation and
   callback infrastructure remain outside the curated v1.0.0 surface.
 - **Calendar:** common event, calendar, free/busy, settings, and ACL workflows
@@ -72,7 +74,7 @@ surface totals 153.
   AdSense** are intentionally read-only in this release.
 - **Maps** requires the request-scoped `X-Google-Maps-Api-Key` header in
   addition to OAuth. A successful read can still consume quota or incur cost.
-- Google Ads is not part of the 153-tool contract. It needs a developer token,
+- Google Ads is not part of the 154-tool contract. It needs a developer token,
   account hierarchy, and a dedicated authorization and approval model.
 
 ## Official references

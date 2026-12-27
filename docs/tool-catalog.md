@@ -1,16 +1,16 @@
 # Complete tool catalog
 
-This catalog is generated from the **153 registered native tools** and the
+This catalog is generated from the **154 registered native tools** and the
 tier/category rules in `fastmcp/tool_manifest.py`. The runtime ToolManifest
 remains the machine-readable source of truth.
 
 ## Contract summary
 
-- Native tools: **153**
+- Native tools: **154**
 - Standard navigation tools: **5**
-- Other operational and compatibility tools: **148**
-- Tiers: **146 agent-ready**, **5 legacy**, **2 hidden**
-- Manifest risk: **85 read**, **18 write**, **50 destructive or billable**
+- Other operational and compatibility tools: **149**
+- Tiers: **147 agent-ready**, **5 legacy**, **2 hidden**
+- Manifest risk: **85 read**, **19 write**, **50 destructive or billable**
 
 Manifest risk classes are mutually exclusive for routing. The last class
 contains 45 state-destructive tools plus five Maps reads that set
@@ -145,7 +145,7 @@ Presentation creation, reads, text replacement, batch updates, pages, and thumbn
 | `slides_get_presentation` | `agent_ready` | `read` |
 | `slides_replace_text` | `agent_ready` | `destructive/billable` |
 
-## Gmail (40)
+## Gmail (41)
 
 Messages, threads, drafts, labels, attachments, history, cleanup workflows, and signature-safe send preflight.
 
@@ -178,6 +178,7 @@ Messages, threads, drafts, labels, attachments, history, cleanup workflows, and 
 | `gmail_modify_message_labels` | `agent_ready` | `destructive/billable` |
 | `gmail_one_click_unsubscribe` | `agent_ready` | `destructive/billable` |
 | `gmail_preview_one_click_unsubscribe` | `agent_ready` | `read` |
+| `gmail_save_attachment_to_drive` | `agent_ready` | `write` |
 | `gmail_modify_thread_labels` | `agent_ready` | `write` |
 | `gmail_search_messages` | `agent_ready` | `read` |
 | `gmail_send_draft` | `agent_ready` | `destructive/billable` |

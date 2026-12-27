@@ -100,7 +100,11 @@ firewall policy, connection limits, rate limits, and host hardening.
 `MCP_PROVIDER_RESPONSE_MAX_BYTES` applies before decoding to the direct streamed
 HTTP paths, including raw reads, Maps requests, resumable-upload setup, and
 Gmail attachment metadata/content. Metadata-only attachment reads never fetch
-the content body. Curated tools implemented through Google's discovery client
+the content body. The server-side Gmail-to-Drive transfer is the sole larger
+attachment path: it checks decoded size from metadata first, then bounds the
+encoded Gmail response from `MCP_GMAIL_ATTACHMENT_TRANSFER_MAX_BYTES`, validates
+the decoded size, and returns Drive metadata rather than attachment content.
+Curated tools implemented through Google's discovery client
 use endpoint field, page, item, batch, and provider-fan-out limits plus the final
 MCP tool-output bound; that client may buffer its provider response before the
 final output limit is applied.

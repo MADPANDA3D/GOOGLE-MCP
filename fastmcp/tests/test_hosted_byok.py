@@ -840,7 +840,7 @@ def test_tools_list_succeeds_with_valid_byok_headers():
     assert capabilities.status_code == 200
     capability_result = json.loads(capabilities.json()["result"]["content"][0]["text"])
     assert capability_result["serviceId"] == "google"
-    assert capability_result["counts"]["raw"] == 153
+    assert capability_result["counts"]["raw"] == 154
     payload = response.json()
     assert response.status_code == 200
     assert "result" in payload
