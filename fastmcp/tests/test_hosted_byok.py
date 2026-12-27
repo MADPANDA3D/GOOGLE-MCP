@@ -2080,8 +2080,21 @@ def test_drive_upload_file_direct_pdf_uses_resumable_provider_transport(monkeypa
     pdf_bytes = b"%PDF-1.7\n" + (b"x" * (853_050 - len(b"%PDF-1.7\n")))
 
     class _FakeRequest:
+        chunk_calls = 0
+
         def execute(self):
-            return {"id": "pdf-1", "name": "report.pdf", "mimeType": "application/pdf"}
+            raise AssertionError("resumable uploads must not use one-shot execute")
+
+        def next_chunk(self, *, num_retries):
+            assert num_retries == 0
+            self.chunk_calls += 1
+            if self.chunk_calls < 4:
+                return object(), None
+            return None, {
+                "id": "pdf-1",
+                "name": "report.pdf",
+                "mimeType": "application/pdf",
+            }
 
     class _FakeFiles:
         def create(self, **kwargs):
@@ -2122,6 +2135,111 @@ def test_drive_upload_file_direct_pdf_uses_resumable_provider_transport(monkeypa
     assert media.resumable() is True
     assert media.chunksize() == gm.DRIVE_RESUMABLE_CHUNK_MULTIPLE
     assert media.getbytes(0, len(pdf_bytes)) == pdf_bytes
+
+
+def test_execute_resumable_upload_allows_partial_chunk_acknowledgment():
+    class _PartiallyAcknowledgedRequest:
+        chunk_calls = 0
+
+        def next_chunk(self, *, num_retries):
+            assert num_retries == 0
+            self.chunk_calls += 1
+            if self.chunk_calls == 1:
+                return object(), None
+            return None, {"id": "partial-ack-file"}
+
+    request = _PartiallyAcknowledgedRequest()
+
+    response = gm._execute_resumable_upload(request, gm.DRIVE_RESUMABLE_CHUNK_MULTIPLE)
+
+    assert response == {"id": "partial-ack-file"}
+    assert request.chunk_calls == 2
+
+
+def test_execute_resumable_upload_stops_at_partial_acknowledgment_bound():
+    class _NeverCompletesRequest:
+        chunk_calls = 0
+
+        def next_chunk(self, *, num_retries):
+            assert num_retries == 0
+            self.chunk_calls += 1
+            return object(), None
+
+    request = _NeverCompletesRequest()
+
+    with pytest.raises(gm.GoogleProviderError, match="bounded chunk-call limit"):
+        gm._execute_resumable_upload(request, gm.DRIVE_RESUMABLE_CHUNK_MULTIPLE)
+
+    assert request.chunk_calls == gm.DRIVE_RESUMABLE_MAX_CHUNK_CALL_MULTIPLIER
+
+
+def test_drive_upload_file_direct_slide_deck_uses_bounded_resumable_chunks(monkeypatch):
+    captured = {}
+    slide_bytes = b"p" * 10_089_554
+
+    class _FakeRequest:
+        chunk_calls = 0
+
+        def execute(self):
+            raise AssertionError("resumable uploads must not use one-shot execute")
+
+        def next_chunk(self, *, num_retries):
+            assert num_retries == 0
+            self.chunk_calls += 1
+            if self.chunk_calls < 39:
+                return object(), None
+            return None, {
+                "id": "deck-1",
+                "name": "presentation.pptx",
+                "mimeType": (
+                    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                ),
+            }
+
+    request = _FakeRequest()
+
+    class _FakeFiles:
+        def create(self, **kwargs):
+            captured.update(kwargs)
+            return request
+
+    class _FakeDriveService:
+        def files(self):
+            return _FakeFiles()
+
+    class _FakeClient:
+        def get_service(self, api_name, api_version):
+            assert (api_name, api_version) == ("drive", "v3")
+            return _FakeDriveService(), False
+
+        def is_session_cached(self):
+            return False
+
+    monkeypatch.setattr(gm, "client", _FakeClient())
+
+    payload = json.loads(
+        asyncio.run(
+            gm.drive_upload_file(
+                name="presentation.pptx",
+                content=base64.b64encode(slide_bytes).decode("ascii"),
+                mime_type=(
+                    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                ),
+                is_base64=True,
+                upload_mode="direct",
+                file_size=len(slide_bytes),
+            )
+        )
+    )
+
+    assert payload["ok"] is True
+    assert payload["data"]["id"] == "deck-1"
+    assert request.chunk_calls == 39
+    media = captured["media_body"]
+    assert media.size() == len(slide_bytes)
+    assert media.resumable() is True
+    assert media.chunksize() == gm.DRIVE_RESUMABLE_CHUNK_MULTIPLE
+    assert media.getbytes(0, len(slide_bytes)) == slide_bytes
 
 
 def test_drive_upload_file_resumable_mode_starts_metadata_only_session(monkeypatch):

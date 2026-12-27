@@ -69,6 +69,7 @@ DEFAULT_DRIVE_GET_FIELDS = "id,name,mimeType,modifiedTime,size,parents"
 DEFAULT_DRIVE_UPLOAD_FIELDS = "id,name,mimeType,parents"
 DRIVE_RESUMABLE_CHUNK_MULTIPLE = 256 * 1024
 DRIVE_RESUMABLE_UPLOAD_THRESHOLD_BYTES = DRIVE_RESUMABLE_CHUNK_MULTIPLE
+DRIVE_RESUMABLE_MAX_CHUNK_CALL_MULTIPLIER = 2
 DEFAULT_DOCS_FIELDS = "documentId,title"
 DEFAULT_SHEETS_FIELDS = "spreadsheetId,properties.title,sheets.properties"
 DEFAULT_SLIDES_FIELDS = "presentationId,title,slides(objectId)"
@@ -1150,6 +1151,24 @@ def _enforce_drive_allowlist(parent_id: str, allow_any_parent: bool) -> str:
     if parent_id != MCP_DRIVE_ALLOWLIST_PARENT_ID and not allow_any_parent:
         raise ValueError("parent_id is outside the configured Drive allowlist.")
     return parent_id
+
+
+def _execute_resumable_upload(request: Any, upload_size: int) -> Any:
+    """Drive a resumable upload to completion without unbounded chunk calls."""
+    ideal_chunk_calls = max(
+        1,
+        (upload_size + DRIVE_RESUMABLE_CHUNK_MULTIPLE - 1) // DRIVE_RESUMABLE_CHUNK_MULTIPLE,
+    )
+    max_chunk_calls = ideal_chunk_calls * DRIVE_RESUMABLE_MAX_CHUNK_CALL_MULTIPLIER
+    for _ in range(max_chunk_calls):
+        _, response = request.next_chunk(num_retries=0)
+        if response is not None:
+            return response
+    raise GoogleProviderError(
+        "Google Drive resumable upload did not complete within the bounded chunk-call limit.",
+        error_type="invalid_provider_response",
+        action="Retry the upload; Google Drive did not acknowledge the final bounded chunk call.",
+    )
 
 
 CellValue = str | int | float | bool | None
@@ -3340,7 +3359,12 @@ async def drive_upload_file(
             media_body=media,
             fields=effective_fields,
         )
-        return request.execute(), {"cached_service": cached}
+        response = (
+            _execute_resumable_upload(request, len(data))
+            if use_resumable_upload
+            else request.execute()
+        )
+        return response, {"cached_service": cached}
 
     return await run_tool("drive", "upload_file", _upload, allow_retry=False)
 
