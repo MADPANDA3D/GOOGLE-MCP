@@ -1156,8 +1156,7 @@ def _execute_resumable_upload(request: Any, upload_size: int) -> Any:
     """Drive a resumable upload to completion without unbounded chunk calls."""
     max_chunks = max(
         1,
-        (upload_size + DRIVE_RESUMABLE_CHUNK_MULTIPLE - 1)
-        // DRIVE_RESUMABLE_CHUNK_MULTIPLE,
+        (upload_size + DRIVE_RESUMABLE_CHUNK_MULTIPLE - 1) // DRIVE_RESUMABLE_CHUNK_MULTIPLE,
     )
     for _ in range(max_chunks):
         _, response = request.next_chunk(num_retries=0)
