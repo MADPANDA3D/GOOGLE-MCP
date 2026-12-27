@@ -2072,6 +2072,56 @@ def test_drive_upload_file_direct_mode_uses_compact_fields(monkeypatch):
     assert captured["fields"] == gm.DEFAULT_DRIVE_UPLOAD_FIELDS
     assert captured["media_body"].mimetype() == "text/plain"
     assert captured["media_body"].size() == 5
+    assert captured["media_body"].resumable() is False
+
+
+def test_drive_upload_file_direct_pdf_uses_resumable_provider_transport(monkeypatch):
+    captured = {}
+    pdf_bytes = b"%PDF-1.7\n" + (b"x" * (853_050 - len(b"%PDF-1.7\n")))
+
+    class _FakeRequest:
+        def execute(self):
+            return {"id": "pdf-1", "name": "report.pdf", "mimeType": "application/pdf"}
+
+    class _FakeFiles:
+        def create(self, **kwargs):
+            captured.update(kwargs)
+            return _FakeRequest()
+
+    class _FakeDriveService:
+        def files(self):
+            return _FakeFiles()
+
+    class _FakeClient:
+        def get_service(self, api_name, api_version):
+            assert (api_name, api_version) == ("drive", "v3")
+            return _FakeDriveService(), False
+
+        def is_session_cached(self):
+            return False
+
+    monkeypatch.setattr(gm, "client", _FakeClient())
+
+    payload = json.loads(
+        asyncio.run(
+            gm.drive_upload_file(
+                name="report.pdf",
+                content=base64.b64encode(pdf_bytes).decode("ascii"),
+                mime_type="application/pdf",
+                is_base64=True,
+                upload_mode="direct",
+                file_size=len(pdf_bytes),
+            )
+        )
+    )
+
+    assert payload["ok"] is True
+    assert payload["data"]["id"] == "pdf-1"
+    media = captured["media_body"]
+    assert media.size() == 853_050
+    assert media.resumable() is True
+    assert media.chunksize() == gm.DRIVE_RESUMABLE_CHUNK_MULTIPLE
+    assert media.getbytes(0, len(pdf_bytes)) == pdf_bytes
 
 
 def test_drive_upload_file_resumable_mode_starts_metadata_only_session(monkeypatch):
