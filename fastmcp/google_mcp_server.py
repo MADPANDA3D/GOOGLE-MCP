@@ -69,6 +69,7 @@ DEFAULT_DRIVE_GET_FIELDS = "id,name,mimeType,modifiedTime,size,parents"
 DEFAULT_DRIVE_UPLOAD_FIELDS = "id,name,mimeType,parents"
 DRIVE_RESUMABLE_CHUNK_MULTIPLE = 256 * 1024
 DRIVE_RESUMABLE_UPLOAD_THRESHOLD_BYTES = DRIVE_RESUMABLE_CHUNK_MULTIPLE
+DRIVE_RESUMABLE_MAX_CHUNK_CALL_MULTIPLIER = 2
 DEFAULT_DOCS_FIELDS = "documentId,title"
 DEFAULT_SHEETS_FIELDS = "spreadsheetId,properties.title,sheets.properties"
 DEFAULT_SLIDES_FIELDS = "presentationId,title,slides(objectId)"
@@ -1154,18 +1155,19 @@ def _enforce_drive_allowlist(parent_id: str, allow_any_parent: bool) -> str:
 
 def _execute_resumable_upload(request: Any, upload_size: int) -> Any:
     """Drive a resumable upload to completion without unbounded chunk calls."""
-    max_chunks = max(
+    ideal_chunk_calls = max(
         1,
         (upload_size + DRIVE_RESUMABLE_CHUNK_MULTIPLE - 1) // DRIVE_RESUMABLE_CHUNK_MULTIPLE,
     )
-    for _ in range(max_chunks):
+    max_chunk_calls = ideal_chunk_calls * DRIVE_RESUMABLE_MAX_CHUNK_CALL_MULTIPLIER
+    for _ in range(max_chunk_calls):
         _, response = request.next_chunk(num_retries=0)
         if response is not None:
             return response
     raise GoogleProviderError(
-        "Google Drive resumable upload did not complete within the expected chunk count.",
+        "Google Drive resumable upload did not complete within the bounded chunk-call limit.",
         error_type="invalid_provider_response",
-        action="Retry the upload; Google Drive did not acknowledge the final bounded chunk.",
+        action="Retry the upload; Google Drive did not acknowledge the final bounded chunk call.",
     )
 
 

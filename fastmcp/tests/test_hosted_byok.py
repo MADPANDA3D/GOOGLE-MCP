@@ -2137,6 +2137,42 @@ def test_drive_upload_file_direct_pdf_uses_resumable_provider_transport(monkeypa
     assert media.getbytes(0, len(pdf_bytes)) == pdf_bytes
 
 
+def test_execute_resumable_upload_allows_partial_chunk_acknowledgment():
+    class _PartiallyAcknowledgedRequest:
+        chunk_calls = 0
+
+        def next_chunk(self, *, num_retries):
+            assert num_retries == 0
+            self.chunk_calls += 1
+            if self.chunk_calls == 1:
+                return object(), None
+            return None, {"id": "partial-ack-file"}
+
+    request = _PartiallyAcknowledgedRequest()
+
+    response = gm._execute_resumable_upload(request, gm.DRIVE_RESUMABLE_CHUNK_MULTIPLE)
+
+    assert response == {"id": "partial-ack-file"}
+    assert request.chunk_calls == 2
+
+
+def test_execute_resumable_upload_stops_at_partial_acknowledgment_bound():
+    class _NeverCompletesRequest:
+        chunk_calls = 0
+
+        def next_chunk(self, *, num_retries):
+            assert num_retries == 0
+            self.chunk_calls += 1
+            return object(), None
+
+    request = _NeverCompletesRequest()
+
+    with pytest.raises(gm.GoogleProviderError, match="bounded chunk-call limit"):
+        gm._execute_resumable_upload(request, gm.DRIVE_RESUMABLE_CHUNK_MULTIPLE)
+
+    assert request.chunk_calls == gm.DRIVE_RESUMABLE_MAX_CHUNK_CALL_MULTIPLIER
+
+
 def test_drive_upload_file_direct_slide_deck_uses_bounded_resumable_chunks(monkeypatch):
     captured = {}
     slide_bytes = b"p" * 10_089_554
