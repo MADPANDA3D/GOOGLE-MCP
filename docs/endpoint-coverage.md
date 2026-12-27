@@ -1,7 +1,7 @@
 # Google MCP Endpoint Coverage
 
 - Reviewed: 2026-12-27
-- Catalog: `google-2026.12.27.1`
+- Catalog: `google-2026.12.27.2`
 - Native MCP tools: **154**
 
 This ledger describes the curated public wrappers in v1.0.0. It does not claim

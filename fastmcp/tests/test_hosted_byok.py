@@ -927,6 +927,22 @@ def test_drive_upload_file_folder_aliases_are_normalized_to_parent_id():
         assert alias not in args
 
 
+def test_drive_copy_legacy_confirm_argument_is_ignored():
+    payload = {
+        "jsonrpc": "2.0",
+        "id": 16,
+        "method": "tools/call",
+        "params": {
+            "name": "drive_copy_file",
+            "arguments": {"file_id": "source-1", "confirm": True},
+        },
+    }
+
+    gm._normalize_tool_arguments(payload)
+
+    assert payload["params"]["arguments"] == {"file_id": "source-1"}
+
+
 def test_gmail_sender_key_prefers_list_id_then_domain():
     sender = gm._gmail_sender_key(
         {
@@ -1966,6 +1982,52 @@ def test_workspace_create_tools_request_compact_fields(monkeypatch):
     assert "slides/objectId" in captured["slides"]["fields"]
     assert sheets_payload["data"]["spreadsheetId"] == "sheet-1"
     assert slides_payload["data"]["presentationId"] == "slide-1"
+
+
+def test_drive_copy_file_executes_as_write_without_confirmation(monkeypatch):
+    captured = {}
+
+    class _FakeRequest:
+        def execute(self):
+            return {"id": "copy-1", "name": "Copied report"}
+
+    class _FakeFiles:
+        def copy(self, **kwargs):
+            captured.update(kwargs)
+            return _FakeRequest()
+
+    class _FakeDriveService:
+        def files(self):
+            return _FakeFiles()
+
+    class _FakeClient:
+        def get_service(self, api_name, api_version):
+            assert (api_name, api_version) == ("drive", "v3")
+            return _FakeDriveService(), False
+
+        def is_session_cached(self):
+            return False
+
+    monkeypatch.setattr(gm, "client", _FakeClient())
+
+    payload = json.loads(
+        asyncio.run(
+            gm.drive_copy_file(
+                file_id="source-1",
+                name="Copied report",
+                parent_id="parent-1",
+                allow_any_parent=True,
+            )
+        )
+    )
+
+    assert payload["ok"] is True
+    assert payload["data"] == {"id": "copy-1", "name": "Copied report"}
+    assert captured == {
+        "fileId": "source-1",
+        "body": {"name": "Copied report", "parents": ["parent-1"]},
+        "fields": gm.DEFAULT_DRIVE_GET_FIELDS,
+    }
 
 
 def test_drive_upload_file_direct_mode_uses_compact_fields(monkeypatch):

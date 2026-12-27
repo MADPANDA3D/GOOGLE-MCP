@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Corrected `drive_copy_file` to use the non-destructive write contract end to
+  end. Its provider-owned descriptor no longer advertises destructive-executor
+  confirmation, and the runtime accepts both current calls without `confirm`
+  and legacy raw calls that still include the obsolete argument.
+- Advanced the provider catalog to `google-2026.12.27.2` without changing tool
+  identities or the 154-tool risk counts.
 - Added `gmail_save_attachment_to_drive`, a bounded server-side transfer that
   moves large Gmail attachment content into Drive without returning attachment
   bytes through the Portal result envelope.

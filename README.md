@@ -32,7 +32,7 @@ MADPANDA3D Google MCP exposes exactly **154 native MCP tools**:
   families—including the hidden Gmail signature preflight—plus four
   compatibility navigation entries, one configuration diagnostic, and one
   hidden advanced-read tool.
-- ToolManifest catalog `google-2026.12.27.1` classifies the complete surface
+- ToolManifest catalog `google-2026.12.27.2` classifies the complete surface
   as **147 agent-ready**, **five legacy**, and **two hidden**.
 - Manifest risk classes contain **85 read**, **19 write**, and **50
   destructive or billable** tools. Every descriptor includes input/output
@@ -229,7 +229,7 @@ excluded, blocked by scope, or available only through the advanced raw tool.
 - Root deployment profiles disable server-side Google credential fallback.
 - Request-scoped OAuth values are not persisted by BYOK clients or returned in
   tool output.
-- All 50 manifest-destructive or billable tools and six additional
+- All 50 manifest-destructive or billable tools and five additional
   confirmation-bearing writes require `confirm=true`; there is no deployment
   toggle that weakens that gate.
 - Gmail cleanup and batch mutation tools default to `dry_run=true`.

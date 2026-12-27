@@ -3762,14 +3762,12 @@ async def drive_copy_file(
     name: str = "",
     parent_id: str = "",
     allow_any_parent: bool = False,
-    confirm: bool = False,
 ) -> str:
     """Copy a Drive file."""
 
     def _copy_file():
         if not file_id:
             raise ValueError("file_id cannot be empty")
-        _ensure_confirmed("copy a Drive file", confirm)
         service, cached = client.get_service("drive", "v3")
         body: dict[str, Any] = {}
         if name:
@@ -8854,6 +8852,10 @@ PARENT_ID_ARGUMENT_ALIASES = {
     "parents",
 }
 
+LEGACY_IGNORED_ARGUMENTS = {
+    "drive_copy_file": {"confirm"},
+}
+
 
 def _has_canonical_argument(arguments: dict[str, Any], canonical_key: str) -> bool:
     return canonical_key in arguments or any(
@@ -8892,6 +8894,9 @@ def _normalize_tool_arguments(payload: dict[str, Any]) -> dict[str, Any]:
         target_key = key
         target_value = value
         snake_key = _camel_to_snake(key) if isinstance(key, str) else key
+        if snake_key in LEGACY_IGNORED_ARGUMENTS.get(tool_name, set()):
+            changed = True
+            continue
         if key not in allowed:
             if snake_key in allowed and snake_key not in arguments:
                 target_key = snake_key

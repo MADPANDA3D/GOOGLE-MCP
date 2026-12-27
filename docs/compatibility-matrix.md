@@ -16,6 +16,10 @@ The prior ordered identity projection remains frozen and proves that no native
 tool, canonical identity, or alias was lost. Current source adds the agent-ready
 `gmail_save_attachment_to_drive` write tool for bounded server-side transfer;
 existing attachment pagination and Calendar inputs remain compatible.
+`drive_copy_file` remains a write tool and now omits its obsolete confirmation
+parameter from the advertised schema; the transport silently accepts that
+argument from legacy raw callers while routing current calls through the normal
+write executor.
 
 Run the frozen contract check with:
 

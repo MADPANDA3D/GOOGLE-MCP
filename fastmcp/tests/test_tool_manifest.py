@@ -24,7 +24,7 @@ def test_provider_manifest_is_complete_deterministic_and_lossless():
     assert manifest["schemaVersion"] == "1.0.0"
     assert manifest["serviceId"] == "google"
     assert manifest["catalogVersion"] == CATALOG_VERSION
-    assert CATALOG_VERSION == "google-2026.12.27.1"
+    assert CATALOG_VERSION == "google-2026.12.27.2"
     assert manifest["counts"] == {
         "raw": 154,
         "agentReady": 147,
@@ -115,7 +115,7 @@ def test_provider_manifest_is_complete_deterministic_and_lossless():
             identities.add(normalized)
 
     assert risks == {"read": 85, "write": 19, "destructive": 50}
-    assert len(confirmed_tools) == 56
+    assert len(confirmed_tools) == 55
     assert {
         descriptor["nativeToolName"]
         for descriptor in manifest["tools"]
@@ -124,10 +124,27 @@ def test_provider_manifest_is_complete_deterministic_and_lossless():
     } == {
         "calendar_update_calendar",
         "calendar_update_calendar_list_entry",
-        "drive_copy_file",
         "drive_create_comment",
         "gmail_modify_thread_labels",
         "gmail_untrash_message",
+    }
+
+
+def test_drive_copy_is_a_non_confirmed_write_for_portal_routing():
+    descriptor = next(
+        item
+        for item in gm._current_tool_manifest()["tools"]
+        if item["nativeToolName"] == "drive_copy_file"
+    )
+
+    assert descriptor["annotations"]["readOnlyHint"] is False
+    assert descriptor["annotations"]["destructiveHint"] is False
+    assert "confirm" not in descriptor["inputSchema"]["properties"]
+    assert descriptor["confirmation"] == {
+        "required": False,
+        "parameter": None,
+        "exactPhrase": None,
+        "when": None,
     }
 
 

@@ -6,7 +6,7 @@
 |---|---|
 | Schema version | `1.0.0` |
 | Service ID | `google` |
-| Catalog version | `google-2026.12.27.1` |
+| Catalog version | `google-2026.12.27.2` |
 | Native tools | 154 |
 | Descriptor hash | Runtime-generated from the ordered descriptors |
 
@@ -76,8 +76,8 @@ disables automatic retry. Across the catalog, 90 tools set
 `readOnlyHint=true`, while 50 set `destructiveHint=true`.
 
 Confirmation is schema-driven as well as annotation-driven. All 50
-destructive/billable tools require confirmation, and six non-destructive write
-tools with an explicit `confirm` parameter do too, for **56 confirmed tools**
+destructive/billable tools require confirmation, and five non-destructive write
+tools with an explicit `confirm` parameter do too, for **55 confirmed tools**
 in total.
 
 Every descriptor contains:
