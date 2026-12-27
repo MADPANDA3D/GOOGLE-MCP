@@ -68,6 +68,7 @@ DEFAULT_DRIVE_FIELDS = "files(id,name,mimeType,modifiedTime,size),nextPageToken"
 DEFAULT_DRIVE_GET_FIELDS = "id,name,mimeType,modifiedTime,size,parents"
 DEFAULT_DRIVE_UPLOAD_FIELDS = "id,name,mimeType,parents"
 DRIVE_RESUMABLE_CHUNK_MULTIPLE = 256 * 1024
+DRIVE_RESUMABLE_UPLOAD_THRESHOLD_BYTES = DRIVE_RESUMABLE_CHUNK_MULTIPLE
 DEFAULT_DOCS_FIELDS = "documentId,title"
 DEFAULT_SHEETS_FIELDS = "spreadsheetId,properties.title,sheets.properties"
 DEFAULT_SLIDES_FIELDS = "presentationId,title,slides(objectId)"
@@ -3327,7 +3328,13 @@ async def drive_upload_file(
             )
         service, cached = client.get_service("drive", "v3")
         data = base64.b64decode(content.encode("ascii")) if is_base64 else content.encode("utf-8")
-        media = MediaInMemoryUpload(data, mimetype=mime_type, resumable=False)
+        use_resumable_upload = len(data) >= DRIVE_RESUMABLE_UPLOAD_THRESHOLD_BYTES
+        media = MediaInMemoryUpload(
+            data,
+            mimetype=mime_type,
+            chunksize=DRIVE_RESUMABLE_CHUNK_MULTIPLE,
+            resumable=use_resumable_upload,
+        )
         request = service.files().create(
             body=body,
             media_body=media,
